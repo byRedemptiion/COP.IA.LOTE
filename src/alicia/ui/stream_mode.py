@@ -306,7 +306,11 @@ class StreamMode(QObject):
                     else ""
                 ),
                 images=images,
-                system_prompt=build_system_prompt(context + rules, spoken=True, brain="rapide"),
+                system_prompt=build_system_prompt(
+                    context + rules + window.services.session.thread_note(),
+                    spoken=True,
+                    brain="rapide",
+                ),
                 max_output_tokens=400,  # marge : la réflexion compte dans le budget
                 temperature=0.6,
                 quick=True,
@@ -343,6 +347,8 @@ class StreamMode(QObject):
                 f"(Ce n'est pas ton joueur : un spectateur du chat, {message.user}, a écrit "
                 f"« {message.text[:200]} ». Tu lui as répondu à voix haute.)",
                 text,
+                "chat",
+                f"Spectateur {message.user} (chat) : « {message.text[:160]} » → toi : « {text[:200]} »",
             )
             self._speak(message, text)
 

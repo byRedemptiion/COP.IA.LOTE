@@ -143,6 +143,7 @@ class AnalysisService:
         # ou depuis COP'IA'LOTE (la fenêtre du jeu n'est alors plus devant).
         self.last_game: tuple[GameProfile, WindowInfo, float] | None = None
         self.session = session
+        self._topic_busy = threading.Lock()  # un seul résumé du sujet à la fois
 
     def analyze(
         self,
@@ -287,6 +288,7 @@ class AnalysisService:
                     + self.notebook_note(window)
                     + vision_note(frame)
                     + past_note
+                    + self.session.thread_note(only_side=True)  # duo, sujet en cours
                     + ("\n" + UNDERSTOOD_QUESTION if dictated else ""),
                     spoken=spoken,
                     brain=brain,
@@ -407,6 +409,7 @@ class AnalysisService:
                 result.sources = [Source(p.title, p.url) for p in found_pages]
             result.text = finish_cut(result.text, result.finish_reason)
             self.session.record(question, result.text)
+            self.refresh_topic()
             if result.sources:
                 log.info(
                     "Recherche web : %d source(s), requêtes %s",
@@ -444,6 +447,55 @@ class AnalysisService:
                 total,
                 transcript or (question if dictated else local_transcript),
             )
+
+    def refresh_topic(self, wait: bool = False) -> None:
+        """Le « sujet en cours » en une ligne, remis à jour en arrière-plan (petit appel rapide,
+        sans image) : tous les modes le reçoivent pour garder le fil."""
+        if self.model.provider == "fake" or not self.session.needs_topic():
+            return  # démo : pas d'appel en plus
+        if self._topic_busy.locked():
+            return
+        source = self.session.topic_source()
+        if not source:
+            return
+
+        def work() -> None:
+            with self._topic_busy:
+                try:
+                    from alicia.core import usage
+
+                    usage.add("topic")
+                    result = self.model.analyze(
+                        AnalysisRequest(
+                            question=(
+                                "Voici le fil de la conversation :\n" + source + "\n\nEn UNE "
+                                "ligne de 25 mots au plus, de quoi parle-t-on en ce moment ? "
+                                "(jeu, sujet, ce qui est en cours ou réglé, ce qui a été promis "
+                                "ou demandé). Écris seulement la ligne."
+                            ),
+                            images=(),
+                            system_prompt=(
+                                "Tu résumes une conversation entre un joueur et son robot "
+                                "copilote, pour que le robot garde le fil. Factuel, au présent, "
+                                "en français, une seule ligne, pas de guillemets."
+                            ),
+                            max_output_tokens=300,
+                            temperature=0.2,
+                            quick=True,
+                        )
+                    )
+                    line = result.text.strip().splitlines()[0] if result.text.strip() else ""
+                    self.session.set_topic(line)
+                    if line:
+                        log.info("Sujet en cours : %s", line)
+                except Exception as exc:  # noqa: BLE001 — jamais bloquant
+                    log.info("Sujet en cours non mis à jour : %r", exc)
+                    self.session.set_topic("")
+
+        if wait:
+            work()
+        else:
+            threading.Thread(target=work, name="sujet", daemon=True).start()
 
     def debrief(self, minutes: int = 60, moments: tuple[str, ...] = ()) -> str:
         """Débrief de fin de partie : images de la mémoire de partie (jusqu'à 8) et

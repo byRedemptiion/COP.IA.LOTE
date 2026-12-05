@@ -20,6 +20,7 @@ COUNTERS: tuple[tuple[str, str, int | None], ...] = (
     ("questions", "Questions à l'IA", None),
     ("copilot", "Coups d'œil du Copilote", None),
     ("chat", "Réponses au chat Twitch", None),
+    ("topic", "Résumés du sujet en cours", None),
     ("stt", "Transcriptions de ta voix", None),
     ("tts_gemini_38", "Voix sur mesure (Gemini 3.8 TTS)", 100),
     ("tts_gemini_31", "Voix Gemini (3.1 TTS)", 100),
