@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 import zipfile
 from datetime import datetime
@@ -128,3 +129,32 @@ def auto_backup(folder: Path | None = None, every_s: float = 86400.0) -> Path | 
     except OSError as exc:
         log.warning("Sauvegarde automatique impossible : %r", exc)
         return None
+
+
+def forget_in_auto_backups(name: str, folder: Path | None = None) -> int:
+    """Retire un fichier de réglages (ex. une ancienne personnalité) des sauvegardes auto.
+
+    Sinon l'ancien texte resterait dans les 3 .zip du jour et reviendrait à la restauration.
+    Renvoie le nombre de sauvegardes nettoyées."""
+    folder = folder or auto_folder()
+    entry = f"config/{name}"
+    cleaned = 0
+    for path in sorted(folder.glob("copialote-*.zip")) if folder.is_dir() else ():
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if entry not in archive.namelist():
+                    continue
+                stamp = path.stat().st_mtime
+                tmp = path.with_name(path.name + ".tmp")
+                with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as out:
+                    for item in archive.infolist():
+                        if item.filename != entry:
+                            out.writestr(item, archive.read(item.filename))
+            tmp.replace(path)
+            os.utime(path, (stamp, stamp))  # garde sa date : la rotation des 3 reste juste
+            cleaned += 1
+        except (OSError, zipfile.BadZipFile) as exc:
+            log.warning("Sauvegarde %s non nettoyée : %r", path.name, exc)
+    if cleaned:
+        log.info("Ancien fichier %s retiré de %d sauvegarde(s) auto", name, cleaned)
+    return cleaned

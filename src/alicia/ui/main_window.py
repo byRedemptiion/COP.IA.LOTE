@@ -3102,6 +3102,7 @@ class MainWindow(QMainWindow):
                 log.error("Personnalité non chargée : %r", exc)
                 self._notify("⚠ Fichier illisible : choisis un fichier texte .md en UTF-8.")
                 return
+            self.services.session.clear_turns()  # ses dernières réponses gardaient l'ancien ton
             self._notify(f"Personnalité de {persona.title} chargée ✓ (dès la prochaine réponse)")
         elif key == "personality_edit":
             if not path.is_file():
@@ -3116,6 +3117,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
         else:
             personality.remove(persona.key, which)
+            self.services.session.clear_turns()
             self._notify(f"{persona.title} reprend sa personnalité de base.")
         self._show_personality()
 

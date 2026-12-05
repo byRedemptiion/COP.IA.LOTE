@@ -140,15 +140,30 @@ def install(key: str, source: Path, which: str = "normal") -> Path:
     text = source.read_text("utf-8-sig")
     target = personality_file(key, which)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(target)  # remplace l'ancienne en entier : rien n'est ajouté à la suite
     _cache.pop(f"{key}:{which}", None)
+    _forget_old(target)
     log.info("Personnalité %s du profil %s : %s (%d car.)", which, key, source.name, len(text))
     return target
 
 
 def remove(key: str, which: str = "normal") -> None:
+    path = personality_file(key, which)
     try:
-        personality_file(key, which).unlink()
+        path.unlink()
     except OSError:
         pass
     _cache.pop(f"{key}:{which}", None)
+    _forget_old(path)
+
+
+def _forget_old(path: Path) -> None:
+    """L'ancienne personnalité ne reste pas dans les sauvegardes automatiques."""
+    from alicia.core.backup import forget_in_auto_backups
+
+    try:
+        forget_in_auto_backups(path.name)
+    except OSError as exc:
+        log.warning("Sauvegardes auto non nettoyées : %r", exc)

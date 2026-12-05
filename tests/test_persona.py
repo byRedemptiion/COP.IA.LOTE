@@ -208,3 +208,43 @@ def test_viirus_replaces_veris(veris):
     assert find_wake("Virus, dis à Nova de garder l'objet")[0]
     assert find_wake("Viirus, monte le son") == (True, "monte le son")
     assert persona.set_current("viirus").key == "veris"  # ancien réglage « veris » gardé
+
+
+def test_old_personality_is_kept_nowhere(tmp_path, monkeypatch):
+    import zipfile
+
+    from alicia.core import backup, personality
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    folder = tmp_path / "sauvegardes"
+    monkeypatch.setattr(backup, "auto_folder", lambda: folder)
+    old = tmp_path / "ancienne.md"
+    old.write_text("Tu dis toujours « wesh ».", encoding="utf-8")
+    personality.install("alicia", old)
+    assert backup.auto_backup(folder) is not None  # sauvegarde du jour, avec l'ancienne
+
+    new = tmp_path / "nouvelle.md"
+    new.write_text("Tu es Alic.ia 2.0.", encoding="utf-8")
+    personality.install("alicia", new)
+    prompt = build_system_prompt()
+    assert "Alic.ia 2.0" in prompt and "wesh" not in prompt  # remplacée, pas ajoutée
+    assert prompt.count("<personnalite>") == 1
+    for path in folder.glob("copialote-*.zip"):
+        with zipfile.ZipFile(path) as archive:
+            assert "config/personnalite-alicia.md" not in archive.namelist()
+            assert "copialote.json" in archive.namelist()  # le reste de la sauvegarde reste
+    assert not list(tmp_path.rglob("*.tmp"))
+
+    personality.remove("alicia")
+    assert "<personnalite>" not in build_system_prompt()
+
+
+def test_session_forgets_turns_but_not_facts():
+    from alicia.core.session.context import SessionContext
+
+    session = SessionContext(3)
+    session.record("salut", "wesh !")
+    session.facts["main"] = "paladin"
+    session.clear_turns()
+    assert session.history() == () and session.facts == {"main": "paladin"}

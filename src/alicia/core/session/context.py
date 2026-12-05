@@ -26,6 +26,11 @@ class SessionContext:
         with self._lock:
             self._turns.append(Turn(question, answer, time.time()))
 
+    def clear_turns(self) -> None:
+        """Oublie les derniers échanges (pas les infos du joueur) : nouvelle personnalité."""
+        with self._lock:
+            self._turns.clear()
+
     def clear(self) -> None:
         with self._lock:
             self._turns.clear()
