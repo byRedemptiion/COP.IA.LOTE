@@ -486,12 +486,12 @@ def test_update_button_reports_up_to_date_and_new_version(qt_app, settings):
     window._confirm_update = asked.append
     window.updater = StubUpdater(None)
     window.check_update(interactive=True)
+    import time
+
     for _ in range(50):
         qt_app.processEvents()
         if not window._updating:
             break
-        import time
-
         time.sleep(0.02)
     assert "à jour" in window.status.text()
     window.updater = StubUpdater(UpdateInfo("b" * 40, "Nouvelle version", ""))
